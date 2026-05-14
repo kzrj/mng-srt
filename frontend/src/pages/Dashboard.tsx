@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { createStore, fetchChecks, fetchStores } from "../api";
+import { createStore, fetchChecks, fetchStores, uploadCheckPhoto } from "../api";
 import type { CheckListItem, Store } from "../types";
 
 const STATUS_COLOR: Record<string, string> = {
@@ -54,6 +54,10 @@ export default function Dashboard() {
   const [newStoreName, setNewStoreName] = useState("");
   const [newStoreAddr, setNewStoreAddr] = useState("");
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+
   const load = async () => {
     try {
       const data = await fetchChecks(filterStore ? { store_id: filterStore } : undefined);
@@ -87,11 +91,48 @@ export default function Dashboard() {
     setShowStoreForm(false);
   };
 
+  const handlePickPhoto = () => {
+    setUploadError("");
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !file.type.startsWith("image/")) {
+      setUploadError("Выберите файл изображения.");
+      return;
+    }
+    setUploading(true);
+    setUploadError("");
+    try {
+      const { check_id } = await uploadCheckPhoto(file, {
+        storeId: filterStore || undefined,
+      });
+      await load();
+      navigate(`/checks/${check_id}`);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Не удалось загрузить фото");
+    } finally {
+      setUploading(false);
+    }
+  };
+
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 700 }}>Проверки</h1>
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: "none" }}
+            onChange={handleFileChange}
+          />
+          <button type="button" onClick={handlePickPhoto} disabled={uploading}>
+            {uploading ? "Загрузка…" : "Загрузить фото"}
+          </button>
           <select
             value={filterStore}
             onChange={(e) => setFilterStore(e.target.value || "")}
@@ -102,10 +143,17 @@ export default function Dashboard() {
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
+          <span style={{ fontSize: 12, color: "#666", maxWidth: 220 }}>
+            Для привязки к магазину выберите его в списке до загрузки.
+          </span>
           <button onClick={() => setShowStoreForm((v) => !v)}>+ Магазин</button>
           <button onClick={load}>Обновить</button>
         </div>
       </div>
+
+      {uploadError ? (
+        <p style={{ color: "#c0392b", marginBottom: 12, fontSize: 14 }}>{uploadError}</p>
+      ) : null}
 
       {showStoreForm && (
         <div style={{ background: "#fff", borderRadius: 8, padding: 16, marginBottom: 20, border: "1px solid #e0e0e0", maxWidth: 400 }}>
@@ -132,7 +180,9 @@ export default function Dashboard() {
       {loading ? (
         <p>Загрузка...</p>
       ) : checks.length === 0 ? (
-        <p style={{ color: "#888" }}>Проверок пока нет. Отправьте фото через Telegram бот.</p>
+        <p style={{ color: "#888" }}>
+          Проверок пока нет. Загрузите фото кнопкой выше или отправьте через Telegram-бота.
+        </p>
       ) : (
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", background: "#fff", borderRadius: 8, overflow: "hidden" }}>

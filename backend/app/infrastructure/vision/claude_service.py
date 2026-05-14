@@ -40,7 +40,7 @@ def recognize_shelf(image_path: str) -> tuple[dict, list[ProductResult]]:
         image_data = base64.standard_b64encode(f.read()).decode("utf-8")
 
     response = _get_client().messages.create(
-        model="claude-sonnet-4-6",
+        model=settings.anthropic_model,
         max_tokens=2000,
         system=RECOGNITION_SYSTEM,
         messages=[

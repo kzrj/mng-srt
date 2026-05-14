@@ -1,24 +1,27 @@
-version: "3.9"
-
 services:
   mongodb:
-    image: mongo:7
+    image: mongo:6.0
+    restart: unless-stopped
+    # Меньше шума в stdout (подключения, metadata и т.д.)
+    command: ["mongod", "--quiet", "--bind_ip_all"]
     environment:
       MONGO_INITDB_DATABASE: srt
     volumes:
       - mongo_data:/data/db
-    ports:
-      - "27017:27017"
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
       interval: 5s
       timeout: 5s
       retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
 
   redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    image: redis:latest
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -27,46 +30,87 @@ services:
 
   backend:
     build: ./backend
+    restart: unless-stopped
     env_file: .env
-    ports:
-      - "8000:8000"
+    environment:
+      PYTHONPYCACHEPREFIX: /cache/pycache
+    volumes:
+      - ./backend:/app
+      - uploads:/app/uploads
+      - api_pycache:/cache/pycache
+      - /app/.pytest_cache
     depends_on:
       mongodb:
         condition: service_healthy
       redis:
         condition: service_healthy
-    volumes:
-      - ./backend:/app
-      - uploads:/app/uploads
 
   worker:
     build: ./backend
+    restart: unless-stopped
     command: celery -A app.tasks worker --loglevel=info --concurrency=2
     env_file: .env
+    environment:
+      PYTHONPYCACHEPREFIX: /cache/pycache
+    volumes:
+      - ./backend:/app
+      - uploads:/app/uploads
+      - api_pycache:/cache/pycache
+      - /app/.pytest_cache
     depends_on:
       mongodb:
         condition: service_healthy
       redis:
         condition: service_healthy
-    volumes:
-      - ./backend:/app
-      - uploads:/app/uploads
 
   bot:
     build: ./bot
+    restart: unless-stopped
     env_file: .env
+    environment:
+      PYTHONPYCACHEPREFIX: /cache/pycache
     depends_on:
       - backend
     volumes:
       - ./bot:/app
+      - bot_pycache:/cache/pycache
+      - /app/.pytest_cache
 
-  frontend:
-    build: ./frontend
+  frontend-build:
+    image: node:22
+    working_dir: /src
+    restart: "no"
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    volumes:
+      - ./frontend:/src
+      - front_node_modules:/src/node_modules
+      - front_dist:/out
+    command: >
+      sh -c "[ -d node_modules/.bin ] || npm install &&
+             npm run build &&
+             rm -rf /out/* &&
+             cp -r /src/dist/. /out/"
+
+  nginx:
+    image: nginx
+    restart: unless-stopped
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - front_dist:/usr/share/nginx/html:ro
     ports:
-      - "3000:80"
+      - "8080:80"
     depends_on:
-      - backend
+      frontend-build:
+        condition: service_completed_successfully
+      backend:
+        condition: service_started
 
 volumes:
   mongo_data:
   uploads:
+  front_dist:
+  front_node_modules:
+  api_pycache:
+  bot_pycache:

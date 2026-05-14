@@ -10,6 +10,9 @@ from app.tasks import process_check
 
 router = APIRouter(prefix="/checks", tags=["checks"])
 
+# Реальные Telegram user id положительные; этот id зарезервирован под загрузки с веб-интерфейса.
+WEB_UPLOAD_TELEGRAM_ID = -1_000_000_001
+
 
 def _store_out(store_id: str | None, db) -> StoreOut | None:
     if not store_id:
@@ -38,7 +41,7 @@ def _merch_out(merch_id: str | None, db) -> MerchandiserOut | None:
 @router.post("/upload", status_code=202)
 async def upload_photo(
     photo: UploadFile = File(...),
-    telegram_id: int = Form(...),
+    telegram_id: int | None = Form(None),
     username: str | None = Form(None),
     full_name: str | None = Form(None),
     store_id: str | None = Form(None),
@@ -47,10 +50,15 @@ async def upload_photo(
     content = await photo.read()
     ext = (photo.filename or "photo.jpg").rsplit(".", 1)[-1].lower()
 
+    tg_id = telegram_id if telegram_id is not None else WEB_UPLOAD_TELEGRAM_ID
+    if telegram_id is None and not (username or "").strip() and not (full_name or "").strip():
+        username = "web"
+        full_name = "Приёмка с сайта"
+
     check = svc.create_check(
         photo_bytes=content,
         file_ext=ext,
-        telegram_id=telegram_id,
+        telegram_id=tg_id,
         username=username,
         full_name=full_name,
         store_id=store_id,

@@ -97,9 +97,9 @@ export default function CheckDetail() {
             <>
               <h3 style={{ marginBottom: 12, fontSize: 15 }}>Распознано товаров: {check.products.length}</h3>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {check.products.map((p) => (
+                {check.products.map((p, index) => (
                   <div
-                    key={p.id}
+                    key={`${index}-${p.brand ?? ""}-${p.product_name ?? ""}-${p.shelf_level ?? ""}`}
                     style={{
                       background: "#fff",
                       border: "1px solid #e8e8ee",

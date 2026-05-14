@@ -33,3 +33,28 @@ export async function createStore(name: string, address?: string): Promise<Store
   if (!res.ok) throw new Error("Failed to create store");
   return res.json();
 }
+
+export async function uploadCheckPhoto(
+  file: File,
+  opts?: { storeId?: string }
+): Promise<{ check_id: string; status: string }> {
+  const fd = new FormData();
+  fd.append("photo", file);
+  if (opts?.storeId) fd.append("store_id", opts.storeId);
+  const res = await fetch(`${BASE}/checks/upload`, { method: "POST", body: fd });
+  if (!res.ok) {
+    let msg = `Ошибка загрузки (${res.status})`;
+    try {
+      const j = (await res.json()) as { detail?: unknown };
+      if (typeof j.detail === "string") msg = j.detail;
+      else if (Array.isArray(j.detail)) {
+        const parts = j.detail.map((x: { msg?: string }) => x.msg).filter(Boolean);
+        if (parts.length) msg = parts.join("; ");
+      }
+    } catch {
+      /* ignore */
+    }
+    throw new Error(msg);
+  }
+  return res.json();
+}
